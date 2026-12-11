@@ -9,7 +9,7 @@ The command lets the CLI's users, and the agents driving it, send a short note t
 - **The Restless project slug.** The person asking you to do this should have given it to you. If they didn't, ask. Don't guess one, and don't read it from `.env*` files.
 - **How commands are registered.** Find where the CLI maps a command name to its handler, how flags are parsed, how help text is generated, and how other commands print output and set exit codes. Copy those patterns.
 - **The module system.** This package is ESM only. In an ESM CLI, use a static `import`. In a CommonJS CLI, load it with `await import('@restlessai/cli-sdk')` inside the handler. Don't convert the CLI to ESM for this.
-- **The Node version floor.** The package needs Node 18 or later (it uses the global `fetch`). If the CLI supports older versions, tell the person rather than raising the floor yourself.
+- **The Node version floor.** The package needs Node 22.19.0 or later. If the CLI supports older versions, tell the person rather than raising the floor yourself.
 
 Never read `.env*` files or anything in `node_modules/` other than this file.
 

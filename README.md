@@ -111,4 +111,4 @@ Only what the user typed (`message`, and `context`, `email` and request ids when
 
 ## Requirements
 
-Node 18+. ESM only; from CommonJS, use `await import('@restlessai/cli-sdk')`. As an oclif plugin, `@oclif/core` 4 or later.
+Node 22.19.0+. ESM only; from CommonJS, use `await import('@restlessai/cli-sdk')`. As an oclif plugin, `@oclif/core` 4 or later.
