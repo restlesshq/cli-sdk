@@ -23,8 +23,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # vitest needs 20+; package.json declares engines >=18 for consumers.
-        node: [20, 22, 24]
+        node:
+          - 22 # `lts/-1` no longer reaches Node 22
+          - lts/-1
+          - lts/*
+          - latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,7 +47,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npx -y npm@11 ci --no-audit --no-fund
       - name: Pack the tarball
         run: |
