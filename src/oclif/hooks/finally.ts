@@ -1,6 +1,8 @@
+import { writeSync } from 'node:fs';
+
 import type { Hook } from '@oclif/core';
 
-import { agentErrorSuggestions } from '../../agent-errors.js';
+import { agentErrorReport } from '../../agent-errors.js';
 import type { FeedbackTarget } from '../../endpoint.js';
 
 interface RestlessBlock extends FeedbackTarget {
@@ -27,17 +29,29 @@ const hook: Hook<'finally'> = async function ({ argv, error, id }) {
   const isExit = (error as { code?: string }).code === 'EEXIT';
   if (isExit && exitCode === 0) return;
 
-  const lines = await agentErrorSuggestions({
+  const { lines, api } = await agentErrorReport({
     ...block,
     bin: this.config.bin,
     feedbackCommand: Boolean(this.config.findCommand('feedback')),
+    error,
   });
   if (!lines.length) return;
 
+  const text = `${lines.map((l) => (l ? `› ${l}` : '›')).join('\n')}\n`;
   if (isExit) {
     // `this.exit(1)` means the command already printed its own error, and oclif prints nothing
     // for it, so suggestions would never be shown. Its output is done, so append to stderr.
-    process.stderr.write(`${lines.map((l) => `› ${l}`).join('\n')}\n`);
+    process.stderr.write(text);
+    return;
+  }
+  if (api) {
+    // oclif hard-wraps suggestions at 74 columns off a terminal, which splits the per-request URL.
+    // Print after oclif's error instead: it prints, then exits, and this runs on that exit.
+    process.once('exit', () => {
+      try {
+        writeSync(2, text);
+      } catch {}
+    });
     return;
   }
 

@@ -3,6 +3,7 @@ import { describeOutcome, sendFeedback, type FeedbackPayload } from './send.js';
 import { SDK_UA } from './version.js';
 
 export { agentErrorSuggestions, type AgentErrorOptions } from './agent-errors.js';
+export { attachApiResponse, type ApiResponseLike, type HeadersLike } from './api-response.js';
 export { DOCS_DOMAIN, resolveFeedbackUrl, type Endpoint, type EndpointError, type FeedbackTarget } from './endpoint.js';
 export { describeOutcome, sendFeedback, type FeedbackPayload, type SendResult } from './send.js';
 export { SDK_UA, SDK_VERSION } from './version.js';

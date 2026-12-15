@@ -79,7 +79,7 @@ When `--message` is missing:
 
 ## 5. Agent error handling (only if the person asks)
 
-`agentErrorSuggestions` returns a few lines that point a coding agent at the API's docs and at the `feedback` command after a command fails. It returns an empty array when no agent ran the command, and it never throws.
+`agentErrorSuggestions` returns a few lines that point a coding agent at what to do next after a command fails. When the failure came from an API call and the API runs a Restless server SDK, the lines carry the API's next-steps hint for that error, a link to the request's accepted parameters, and the request id. Otherwise they point at the API's docs and at the `feedback` command. It returns an empty array when no agent ran the command, never throws, and sends nothing.
 
 Find the one place the CLI handles a failed command (a top-level `catch`, an error handler the CLI framework calls, or wherever it prints `Error:` and sets the exit code). After the CLI prints its own error there, add:
 
@@ -90,6 +90,7 @@ const lines = await agentErrorSuggestions({
   project: 'your-project-slug',   // the same slug as the feedback command
   bin: 'petcli',                  // how this CLI is invoked
   feedbackCommand: true,          // this CLI has the feedback command
+  error: err,                     // the error the command failed with
 });
 for (const line of lines) printError(line);   // however this CLI writes to stderr
 ```
@@ -99,12 +100,17 @@ for (const line of lines) printError(line);   // however this CLI writes to stde
 - Don't change the exit code.
 - Don't call it from the `feedback` command's own failures.
 
+Then find where the CLI makes its HTTP calls and turns a failed response into an error:
+
+- If it uses axios, got or ky and lets their errors through (or wraps them with `cause`), there's nothing to do: the response is found on `error.response`.
+- Otherwise, wrap the error it throws with `attachApiResponse(error, { headers, body })`, passing the response headers and the body text or parsed JSON. Read the body the way the CLI already does; don't read it twice.
+
 To check it, run a command that fails and confirm the lines follow the error on stderr and nothing was added to stdout. You're a coding agent, so you should see them; if you don't, set `AI_AGENT=test` and try again, since not every agent is recognized.
 
 ## 6. Don't
 
 - Don't send anything the user didn't type. No environment variables, file contents, command history or machine identifiers.
-- Don't intercept HTTP calls or capture request ids automatically. That's a separate, opt-in feature.
+- Don't intercept HTTP calls, patch `fetch`, or capture request ids anywhere but the failed command's own error.
 - Don't add a write key or any secret. This endpoint needs only the project slug.
 
 ## 7. Check your work

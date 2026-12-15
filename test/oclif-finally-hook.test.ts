@@ -63,6 +63,21 @@ describe('finally hook', () => {
     expect(String(stderr.mock.calls[0][0])).toContain('https://pets.restlessdocs.com');
   });
 
+  it('prints API context after oclif prints the error, unwrapped, instead of as suggestions', async () => {
+    const once = vi.spyOn(process, 'once').mockImplementation(() => process);
+    const url = 'https://pets.restlessdocs.com/p/7f3c2a1e-1111-4222-8333-444444444444/post-pets.md';
+    const err: Failure = Object.assign(new Error('422'), {
+      response: {
+        headers: { 'x-api-feedback': 'npx api feedback PET-123' },
+        data: { debug: { recovery: `Send a name.\n\nFor the accepted parameters and next steps, fetch ${url}` } },
+      },
+    });
+    await run(err, on);
+    expect(err.suggestions).toBeUndefined();
+    expect(stderr).not.toHaveBeenCalled();
+    expect(once).toHaveBeenCalledWith('exit', expect.any(Function));
+  });
+
   it('stays quiet when there is nothing to add suggestions to, or no one to add them for', async () => {
     const cases: Array<[Error | undefined, Parameters<typeof run>[1]]> = [
       [undefined, on],
