@@ -36,6 +36,7 @@ jobs:
       # npm 10 crashes resolving @oclif/core as both a dev dependency and an optional peer.
       - run: npx -y npm@11 ci --no-audit --no-fund
       - run: npm test
+        timeout-minutes: 10
       - run: npm run typecheck
 
   package:
