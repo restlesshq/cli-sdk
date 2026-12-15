@@ -33,6 +33,44 @@ npm install @restlessai/cli-sdk
 
 If your docs are served from a custom domain or a subpath, `"docsUrl": "https://docs.example.com"` in the same block points notes there instead of the slug's host.
 
+### Error handling for coding agents
+
+Add `"agentErrors": true` to the `restless` block and, when a command fails and a coding agent ran it, the error ends with pointers to your docs and to `feedback`:
+
+```
+ ›   Error: Request failed with 422: name is required
+ ›   Try this:
+ ›     * What this API's errors mean: https://pets.restlessdocs.com
+ ›     * Report an unclear error: petcli feedback -m "<what was unclear>"
+```
+
+It goes to stderr, so stdout and exit codes are untouched, and it's skipped for `--json` runs. People and CI jobs never see it. To see it yourself, run a failing command with `AI_AGENT=test` set, which is how agents that aren't otherwise recognized identify themselves.
+
+When the command failed on an API call and your API runs a Restless server SDK, the error response already carries a `debug` object and Restless headers. The plugin reads them and gives the agent the next-steps hint you (or Restless) wrote for that error, the request's own page of accepted parameters, and a `feedback` command with the request id filled in:
+
+```
+    Error: Request failed with 422: name is required
+› Next steps from the API: Send a name between 1 and 64 characters in the JSON body.
+› Accepted parameters and next steps for this request: https://pets.restlessdocs.com/p/7f3c2a1e-.../post-pets.md
+› Report an unclear error: petcli feedback --request-id PET-7f3c2a1e-... -m "<what was unclear>"
+```
+
+These lines are printed after oclif's error instead of under "Try this:", because oclif wraps suggestions at 74 columns and would split the link. Nothing is sent anywhere to produce them, and no Restless key is involved: everything comes from the response your API already returned.
+
+The plugin finds the response on the error the command threw. Errors from axios, got and ky carry it as `error.response`, so they work as is. If your HTTP layer throws its own errors, attach the response where you throw:
+
+```js
+import { attachApiResponse } from '@restlessai/cli-sdk';
+
+const res = await fetch(url, init);
+if (!res.ok) {
+  const body = await res.text();
+  throw attachApiResponse(new Error(`Request failed with ${res.status}`), { headers: res.headers, body });
+}
+```
+
+Wrapping that error in another one is fine: the plugin follows `cause`.
+
 ### Usage
 
 ```
@@ -99,9 +137,40 @@ process.exitCode = result.ok ? 0 : 1;
 
 The lower-level pieces (`resolveFeedbackUrl`, `sendFeedback`, `describeOutcome`, `isEmail`) are exported too, if you want to build the command differently. Using the package this way never loads oclif, and doesn't install it.
 
+### Error handling for coding agents
+
+The same suggestions the oclif plugin adds are available to any CLI. Call `agentErrorSuggestions` where your CLI handles a failed command, after printing the error, and print what it returns to stderr:
+
+```js
+import { agentErrorSuggestions } from '@restlessai/cli-sdk';
+
+try {
+  await run(argv);
+} catch (err) {
+  console.error(`Error: ${err.message}`);
+  if (!jsonMode) {
+    const lines = await agentErrorSuggestions({ project: 'your-project-slug', bin: 'petcli', feedbackCommand: true, error: err });
+    for (const line of lines) console.error(line);
+  }
+  process.exitCode = 1;
+}
+```
+
+It returns an empty array unless a coding agent ran the command, so it's safe to call on every failure, and it never throws. Leave it out of `--json` output, and keep it off stdout. Run a failing command with `AI_AGENT=test` set to see the lines.
+
+| option | |
+| --- | --- |
+| `project` or `docsUrl` | As for `submitFeedback`. Used to point at your docs. |
+| `bin` | How your CLI is invoked, e.g. `petcli`, so the suggested command can be run as printed. |
+| `feedbackCommand` | `true` if your CLI has the `feedback` command, to suggest it. |
+| `error` | The error the command failed with. When it carries the failed API response (see the oclif section above), the lines carry what your API's Restless SDK added to it. |
+| `response` | `{ headers, body }` of the failed API response, if you have it directly instead. `body` can be parsed JSON or text. |
+
 ## What is sent
 
-Only what the user typed (`message`, and `context`, `email` and request ids when given), plus a `User-Agent` naming your CLI, its version and this package. Nothing is read from the user's machine or environment. Your project's docs don't need to be public for notes to be accepted. Notes are rate limited per IP address.
+Error handling for agents sends nothing: it only reads the failed response your CLI already has.
+
+For `feedback`, only what the user typed (`message`, and `context`, `email` and request ids when given), plus a `User-Agent` naming your CLI, its version and this package. Nothing is read from the user's machine or environment. Your project's docs don't need to be public for notes to be accepted. Notes are rate limited per IP address.
 
 ## Environment
 

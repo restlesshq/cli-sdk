@@ -75,15 +75,45 @@ When `--message` is missing:
 
 - Add `feedback` to the CLI's help listing with a one-line summary: "Tell this API's maintainers what confused you."
 - If the CLI has a README with a command list, add the command there with one example.
-- If the CLI prints a hint after an error, you may add "Run `<bin> feedback` to tell the maintainers" to it. Only do this if the person asks.
+- If the person asks for errors to point agents at the docs and at `feedback`, see section 5.
 
-## 5. Don't
+## 5. Agent error handling (only if the person asks)
+
+`agentErrorSuggestions` returns a few lines that point a coding agent at what to do next after a command fails. When the failure came from an API call and the API runs a Restless server SDK, the lines carry the API's next-steps hint for that error, a link to the request's accepted parameters, and the request id. Otherwise they point at the API's docs and at the `feedback` command. It returns an empty array when no agent ran the command, never throws, and sends nothing.
+
+Find the one place the CLI handles a failed command (a top-level `catch`, an error handler the CLI framework calls, or wherever it prints `Error:` and sets the exit code). After the CLI prints its own error there, add:
+
+```js
+import { agentErrorSuggestions } from '@restlessai/cli-sdk';
+
+const lines = await agentErrorSuggestions({
+  project: 'your-project-slug',   // the same slug as the feedback command
+  bin: 'petcli',                  // how this CLI is invoked
+  feedbackCommand: true,          // this CLI has the feedback command
+  error: err,                     // the error the command failed with
+});
+for (const line of lines) printError(line);   // however this CLI writes to stderr
+```
+
+- Write the lines to stderr, never stdout, and print them after the CLI's own error, not before.
+- Skip it when the CLI is producing `--json` output.
+- Don't change the exit code.
+- Don't call it from the `feedback` command's own failures.
+
+Then find where the CLI makes its HTTP calls and turns a failed response into an error:
+
+- If it uses axios, got or ky and lets their errors through (or wraps them with `cause`), there's nothing to do: the response is found on `error.response`.
+- Otherwise, wrap the error it throws with `attachApiResponse(error, { headers, body })`, passing the response headers and the body text or parsed JSON. Read the body the way the CLI already does; don't read it twice.
+
+To check it, run a command that fails and confirm the lines follow the error on stderr and nothing was added to stdout. You're a coding agent, so you should see them; if you don't, set `AI_AGENT=test` and try again, since not every agent is recognized.
+
+## 6. Don't
 
 - Don't send anything the user didn't type. No environment variables, file contents, command history or machine identifiers.
-- Don't intercept HTTP calls or capture request ids automatically. That's a separate, opt-in feature.
+- Don't intercept HTTP calls, patch `fetch`, or capture request ids anywhere but the failed command's own error.
 - Don't add a write key or any secret. This endpoint needs only the project slug.
 
-## 6. Check your work
+## 7. Check your work
 
 - Set `RESTLESS_FEEDBACK_URL` to a local catcher (for example, a tiny `node:http` server that prints the body and returns 201) and run the command with `--message`. Confirm the body and that the `User-Agent` starts with this CLI's `name/version`.
 - Run it with no `--message` and stdin piped (`echo | <bin> feedback`), and confirm it exits 2 without hanging.
