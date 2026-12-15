@@ -28,6 +28,9 @@
       "strategy": "explicit",
       "target": "./dist/oclif/commands.js",
       "identifier": "COMMANDS"
+    },
+    "hooks": {
+      "finally": "./dist/oclif/hooks/finally.js"
     }
   },
   "scripts": {
@@ -35,6 +38,10 @@
     "test": "npm run build && vitest run",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm test"
+  },
+  "dependencies": {
+    "@vercel/detect-agent": "2.0.0",
+    "ci-info": "4.5.0"
   },
   "peerDependencies": {
     "@oclif/core": ">=5"
