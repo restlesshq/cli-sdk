@@ -35,7 +35,10 @@ jobs:
           node-version: ${{ matrix.node }}
       # npm 10 crashes resolving @oclif/core as both a dev dependency and an optional peer.
       - run: npx -y npm@11 ci --no-audit --no-fund
+      # Capped so a hung test fails the job instead of burning Actions
+      # minutes until GitHub's 6-hour default kills it.
       - run: npm test
+        timeout-minutes: 10
       - run: npm run typecheck
 
   package:
