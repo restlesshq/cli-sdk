@@ -2,7 +2,8 @@ import { resolveFeedbackUrl, type FeedbackTarget } from './endpoint.js';
 import { describeOutcome, sendFeedback, type FeedbackPayload } from './send.js';
 import { SDK_UA } from './version.js';
 
-export { DOCS_DOMAIN, resolveFeedbackUrl, type Endpoint, type EndpointError, type FeedbackTarget } from './endpoint.js';
+export { recordCommand, type CommandEvent, type CommandEventOptions } from './command-events.js';
+export { DOCS_DOMAIN, resolveEventsUrl, resolveFeedbackUrl, type Endpoint, type EndpointError, type FeedbackTarget } from './endpoint.js';
 export { describeOutcome, sendFeedback, type FeedbackPayload, type SendResult } from './send.js';
 export { SDK_UA, SDK_VERSION } from './version.js';
 
