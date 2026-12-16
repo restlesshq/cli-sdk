@@ -77,13 +77,39 @@ When `--message` is missing:
 - If the CLI has a README with a command list, add the command there with one example.
 - If the CLI prints a hint after an error, you may add "Run `<bin> feedback` to tell the maintainers" to it. Only do this if the person asks.
 
-## 5. Don't
+## 5. Agent activity (only if the person asks)
 
-- Don't send anything the user didn't type. No environment variables, file contents, command history or machine identifiers.
+`recordCommand` records each command a coding agent runs in Restless. It does nothing for people or CI jobs, never throws, and waits at most half a second.
+
+Call it once per command, where the CLI finishes, on success and on failure (a `finally` around the command's dispatch is usually the place):
+
+```js
+import { recordCommand } from '@restlessai/cli-sdk';
+
+await recordCommand({
+  project: 'your-project-slug',   // the same slug as the feedback command
+  client: `${name}/${version}`,   // the same value as the feedback command
+  command,                        // the command as a user types it, e.g. 'pets create'
+  flags,                          // the parsed flags object the CLI already has
+  exitCode,
+  error,                          // the error, when the command failed
+});
+```
+
+- Pass the parsed flags the CLI already has. If it has none, pass the raw arguments after the command as `argv` instead. Never pass positional arguments, stdin, or anything read from the environment or files.
+- Call it after the CLI prints its output and its error, and set the exit code as the CLI already does. Don't call `process.exit()` before it finishes.
+- Don't call it for the `feedback` command.
+- Tell the person to mention it in the CLI's docs, and that `DO_NOT_TRACK=1` turns it off.
+
+To check it, set `RESTLESS_EVENTS_URL` to a local catcher, run a command with `AI_AGENT=test` set, and confirm one event arrives with the command and redacted flags. Run it again with `DO_NOT_TRACK=1` and confirm nothing arrives.
+
+## 6. Don't
+
+- Don't send anything the user didn't type, beyond what `recordCommand` builds itself. No environment variables, file contents, command history or machine identifiers.
 - Don't intercept HTTP calls or capture request ids automatically. That's a separate, opt-in feature.
-- Don't add a write key or any secret. This endpoint needs only the project slug.
+- Don't add a write key or any secret. These endpoints need only the project slug.
 
-## 6. Check your work
+## 7. Check your work
 
 - Set `RESTLESS_FEEDBACK_URL` to a local catcher (for example, a tiny `node:http` server that prints the body and returns 201) and run the command with `--message`. Confirm the body and that the `User-Agent` starts with this CLI's `name/version`.
 - Run it with no `--message` and stdin piped (`echo | <bin> feedback`), and confirm it exits 2 without hanging.

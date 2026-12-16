@@ -28,6 +28,9 @@
       "strategy": "explicit",
       "target": "./dist/oclif/commands.js",
       "identifier": "COMMANDS"
+    },
+    "hooks": {
+      "finally": "./dist/oclif/hooks/finally.js"
     }
   },
   "scripts": {
@@ -64,5 +67,9 @@
   "license": "ISC",
   "publishConfig": {
     "access": "public"
+  },
+  "dependencies": {
+    "@vercel/detect-agent": "2.0.0",
+    "ci-info": "4.5.0"
   }
 }

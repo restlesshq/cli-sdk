@@ -14,20 +14,34 @@ export type Endpoint = { url: string } | EndpointError;
 
 /** Where notes go: `RESTLESS_FEEDBACK_URL`, then `docsUrl`, then `<project>.restlessdocs.com`. */
 export function resolveFeedbackUrl(target: FeedbackTarget | null | undefined, env: NodeJS.ProcessEnv = process.env): Endpoint {
-  const override = env.RESTLESS_FEEDBACK_URL?.trim();
-  if (override) return parseUrl(override, 'RESTLESS_FEEDBACK_URL');
+  return resolveProjectUrl(target, '/feedback', env.RESTLESS_FEEDBACK_URL, 'RESTLESS_FEEDBACK_URL');
+}
+
+/** Where agent command events go: `RESTLESS_EVENTS_URL`, then `docsUrl`, then `<project>.restlessdocs.com`. */
+export function resolveEventsUrl(target: FeedbackTarget | null | undefined, env: NodeJS.ProcessEnv = process.env): Endpoint {
+  return resolveProjectUrl(target, '/cli/events', env.RESTLESS_EVENTS_URL, 'RESTLESS_EVENTS_URL');
+}
+
+function resolveProjectUrl(
+  target: FeedbackTarget | null | undefined,
+  path: string,
+  overrideValue: string | undefined,
+  overrideName: string,
+): Endpoint {
+  const override = overrideValue?.trim();
+  if (override) return parseUrl(override, overrideName);
 
   const cfg: FeedbackTarget = target && typeof target === 'object' ? target : {};
 
   if (typeof cfg.docsUrl === 'string' && cfg.docsUrl.trim()) {
     const base = parseUrl(cfg.docsUrl.trim(), 'docsUrl');
-    return 'error' in base ? base : { url: `${base.url.replace(/\/+$/, '')}/feedback` };
+    return 'error' in base ? base : { url: `${base.url.replace(/\/+$/, '')}${path}` };
   }
 
   const project = typeof cfg.project === 'string' ? cfg.project.trim().toLowerCase() : '';
   if (!project) return { error: 'No Restless project configured. Pass project: "<slug>".', reason: 'no-project' };
   if (!SLUG_RE.test(project)) return { error: `"${project}" is not a valid Restless project slug.`, reason: 'bad-slug' };
-  return { url: `https://${project}.${DOCS_DOMAIN}/feedback` };
+  return { url: `https://${project}.${DOCS_DOMAIN}${path}` };
 }
 
 function parseUrl(raw: string, source: string): Endpoint {
