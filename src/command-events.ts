@@ -162,13 +162,25 @@ function stripParserKeys(flags: Record<string, unknown>): Record<string, unknown
 
 const SECRET_NAME_PARTS = ['password', 'passwd', 'passphrase', 'token', 'secret', 'apikey', 'auth', 'credential', 'cookie', 'session', 'privatekey', 'creditcard', 'ccnumber'];
 const SECRET_NAMES = new Set(['pass', 'pwd', 'key', 'ssn', 'cvv', 'cvc', 'pin', 'otp']);
+// Token shapes with their separator, so ordinary words (`skip`, `pkg`, `ghost`) never match.
 const SECRET_VALUE_RES = [
-  /^(?:sk|rk|pk|ghp|gho|ghs|ghu|github_pat|glpat|xox[abprs]|AKIA|ASIA)[-_]?[A-Za-z0-9]/,
+  /^(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]/,
+  /^sk-[A-Za-z0-9_-]{16,}/,
+  /^(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{6,}/,
+  /^github_pat_[A-Za-z0-9_]{6,}/,
+  /^glpat-[A-Za-z0-9_-]{6,}/,
+  /^xox[abprs]-[A-Za-z0-9-]{6,}/,
+  /^(?:AKIA|ASIA)[A-Z0-9]{16}$/,
   /^Bearer\s/i,
   /^eyJ[\w-]+\.[\w-]+\.[\w-]*$/,
   /^[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i,
 ];
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const UUID_SHAPE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// `Bearer <token>`, and `password=...` / `"api_key": "..."` inside a longer value or message.
+const AUTH_SCHEME_RE = /\b(Bearer|Basic|Token)(\s+)([A-Za-z0-9._~+/=-]{8,})/gi;
+const SECRET_PAIR_RE =
+  /\b([A-Za-z0-9_-]*(?:password|passwd|secret|token|api[_-]?key|credential|session)[A-Za-z0-9_-]*)(["']?\s*[:=]\s*["']?)([^\s"'&,;}]+)/gi;
 
 export function redactFlags(flags: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -199,17 +211,30 @@ function redactAny(value: unknown): unknown {
 }
 
 function cleanString(value: string): string {
-  if (looksSecret(value) || EMAIL_RE.test(value.trim())) return redact(value);
+  if (looksSecret(value)) return redact(value);
   const home = homedir();
-  const text = stripControl(home && home.length > 1 ? value.split(home).join('~') : value);
+  const text = scrubText(home && home.length > 1 ? value.split(home).join('~') : value);
   return text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS)}...` : text;
 }
 
 function looksSecret(value: string): boolean {
   const v = value.trim();
-  if (SECRET_VALUE_RES.some((re) => re.test(v))) return true;
-  // A long unbroken run of letters and digits mixed together reads as a key, not a word.
-  return v.length >= 32 && /^[A-Za-z0-9+/=_.-]+$/.test(v) && /[A-Za-z]/.test(v) && /\d/.test(v);
+  if (SECRET_VALUE_RES.some((re) => re.test(v)) || EMAIL_RE.test(v)) return true;
+  // A long unbroken mix of letters and digits reads as a key. Paths, hosts and UUIDs have `/`, `.` or their own shape.
+  return v.length >= 32 && /^[A-Za-z0-9+=_-]+$/.test(v) && /[A-Za-z]/.test(v) && /\d/.test(v) && !UUID_SHAPE_RE.test(v);
+}
+
+/** Redacts secrets inside free text: auth schemes, secret-named pairs, and any token-shaped word. */
+function scrubText(text: string): string {
+  return stripControl(text)
+    .replace(AUTH_SCHEME_RE, (_m, scheme: string, gap: string, token: string) => `${scheme}${gap}${redact(token)}`)
+    .replace(SECRET_PAIR_RE, (m, key: string, sep: string, value: string) =>
+      /^(?:Bearer|Basic|Token)$/i.test(value) || value.startsWith('<REDACTED:') ? m : `${key}${sep}${redact(value)}`,
+    )
+    .split(/(\s+)/)
+    .map((w) => (looksSecret(w) && !w.startsWith('<REDACTED:') ? redact(w) : w))
+    .join('')
+    .trim();
 }
 
 // Same sentinel as the server SDKs' redaction, so the dashboard renders both alike.
@@ -221,8 +246,7 @@ function redact(value: string): string {
 function errorMessage(error: unknown): string | undefined {
   if (!error) return undefined;
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-  const words = stripControl(raw).split(/(\s+)/).map((w) => (looksSecret(w) || EMAIL_RE.test(w) ? redact(w) : w));
-  const text = words.join('').trim();
+  const text = scrubText(raw);
   if (!text) return undefined;
   return text.length > MAX_ERROR_CHARS ? `${text.slice(0, MAX_ERROR_CHARS)}...` : text;
 }

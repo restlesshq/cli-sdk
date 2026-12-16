@@ -153,7 +153,7 @@ For `feedback`, only what the user typed (`message`, and `context`, `email` and 
 Agent activity is sent only when a coding agent ran the command and the CLI turned it on. Each command sends one event:
 
 - the command, your CLI's name and version, and the agent's name
-- flag names and values, after redaction: any flag whose name suggests a secret (`token`, `password`, `api-key`, `auth`, `secret`, `key` and the like), any value shaped like a key, token, JWT or URL with credentials, and any email address become `<REDACTED:length[:last4]>`, the same form the server SDKs use. Paths under the home directory start with `~`, and long values are cut at 200 characters.
+- flag names and values, after redaction: any flag whose name suggests a secret (`token`, `password`, `api-key`, `auth`, `secret`, `key` and the like), any value shaped like a key, token, JWT or URL with credentials, and any email address become `<REDACTED:length[:last4]>`, the same form the server SDKs use. Secrets inside a longer value are caught too: `Bearer <token>`, `password=...`, `"api_key": "..."`, or a token-shaped word. Paths under the home directory start with `~`, and long values are cut at 200 characters.
 - the exit code, when it started and how long it ran
 - the error message, scrubbed the same way and cut at 500 characters
 - request ids of the API calls it made, when the CLI passes them

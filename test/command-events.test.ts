@@ -78,6 +78,32 @@ describe('redactFlags', () => {
     });
   });
 
+  it('leaves ordinary words, paths and ids alone', () => {
+    const flags = {
+      mode: 'skip',
+      manager: 'pkg',
+      theme: 'ghost',
+      file: 'sketch.png',
+      id: '839de418-00d2-4353-b860-95f4cc442974',
+      path: 'src/components/forms/Button2Component.tsx',
+    };
+    expect(redactFlags(flags)).toEqual(flags);
+  });
+
+  it('redacts secrets inside longer values', () => {
+    expect(
+      redactFlags({
+        header: 'Authorization: Bearer abcdef123456',
+        data: '{"password":"hunter2"}',
+        url: 'https://x.com/?api_key=k3y-value&page=2',
+      }),
+    ).toEqual({
+      header: 'Authorization: Bearer <REDACTED:12:3456>',
+      data: '{"password":"<REDACTED:7>"}',
+      url: 'https://x.com/?api_key=<REDACTED:9:alue>&page=2',
+    });
+  });
+
   it('shortens paths under the home directory and caps long values', () => {
     const out = redactFlags({ file: `${homedir()}/pets.json`, note: 'word '.repeat(100) });
     expect(out.file).toBe('~/pets.json');
